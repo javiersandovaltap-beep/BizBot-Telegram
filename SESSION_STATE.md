@@ -1,20 +1,21 @@
 # SESSION_STATE.md - Project source of truth
 
-Last update: 2026-06-27 (Phase 2 - workflow discipline, step 4)
+Last update: 2026-06-27 (Phase 3 - stabilization closed, step 6)
 
 ## 1. What this project is
 
 Telegram bot for small businesses built with python-telegram-bot v21
 and SQLite. Features: interactive FAQs, support ticket system, basic
-admin panel. Stack: Python 3.9+, SQLite, python-dotenv, APScheduler.
+admin panel, scheduler for ticket auto-close. Stack: Python 3.9+,
+SQLite, python-dotenv, APScheduler.
 
 ## 2. Current state
 
-- Current phase: 2 - Workflow discipline (4/5 steps done)
-- Current tag: v0.1-stable (Phase 1 closed)
-- Next tag: v0.2-stable (after step 5 of Phase 2)
-- Commits on master: 11 (1 bootstrap + 6 Phase 1 + 4 Phase 2)
-- Open bugs: 6 (B07-B12, all for Phase 3)
+- Current phase: 3 - Stabilization (CLOSED)
+- Current tag: v0.2-stable (Phase 2 closed)
+- Next tag: v0.3-stable (after step 7 of Phase 3, the finalize script)
+- Commits on master: 18 (1 bootstrap + 6 Phase 1 + 5 Phase 2 + 6 Phase 3)
+- Open bugs: 1 (B13 - debt, see section 8)
 - Tests: 0 (Phase 4 will add them)
 - Coverage: 0%
 
@@ -24,16 +25,16 @@ admin panel. Stack: Python 3.9+, SQLite, python-dotenv, APScheduler.
   Tag v0.0-baseline. Files: .gitignore, SESSION_STATE.md (baseline).
 - Phase 1 - Critical blockers [DONE on 2026-06-27]
   Tag v0.1-stable. Bugs B01-B06 resolved.
-- Phase 2 - Workflow discipline [IN PROGRESS]
-  Step 1: CLAUDE.md [DONE, fixed after review]
-  Step 2: AGENTS.md [DONE]
-  Step 3: ALTERNATIVES.md [DONE]
-  Step 4: Update SESSION_STATE.md (this commit) [IN PROGRESS]
-  Step 5: Tag v0.2-stable [PENDING]
-- Phase 3 - Stabilization [PENDING]
-  Bugs B07-B12.
+- Phase 2 - Workflow discipline [DONE on 2026-06-27]
+  Tag v0.2-stable. Files: CLAUDE.md, AGENTS.md, ALTERNATIVES.md,
+  SESSION_STATE.md rewritten.
+- Phase 3 - Stabilization [DONE on 2026-06-27]
+  Tag v0.3-stable (pending finalize script).
+  Bugs B07-B12 resolved (B11 skipped, resolved by B12 implementation).
+  Technical debt B13 detected in B08, deferred to Phase 4.
 - Phase 4 - Hardening [PENDING]
   Tests with pytest-asyncio + Update mocks, coverage >= 60%.
+  Address debt B13 (database connection pattern refactor).
 - Phase 5 - Reflection [PENDING]
   Post-mortem, final README with badges, tag v1.0-stable.
 
@@ -55,6 +56,11 @@ Empirical observations from Phase 2 (3 docs files):
 - Minimax (ALTERNATIVES.md): structural OK, 0 hallucinations, proper # headers,
   best architectural depth. Met expectations for "planning/reasoning" slot.
   No timeout (1m 46s) - confirms L02 (Phase 0 timeout was transient).
+
+Empirical observations from Phase 3 (6 bugs, all via bash scripts):
+- Bash scripts (no Claude Code) used for all 6 bugs. Faster, no timeout risk,
+  no hallucination risk for code changes. The experiment shifted: Claude Code
+  reserved for docs (Phase 2) and will be used for test design (Phase 4).
 
 ## 5. Hard rules (summary)
 
@@ -175,6 +181,47 @@ Nemotron (CLAUDE.md) hallucinated 5 files not tracked and
 GLM-5.1 and Minimax did NOT hallucinate (both read context
 files before writing).
 
+L14 (2026-06-27): In bash, $(pwd) inside `cd /tmp && python -c
+"...$(pwd)..."` evaluates AFTER the cd runs, returning the new
+CWD (/tmp), not the original project root. This is because &&
+is sequential execution, and command substitution happens when
+the second command's arguments are constructed (after cd has
+run). Mitigation: capture PROJECT_ROOT="$(pwd)" BEFORE the cd,
+then use $PROJECT_ROOT inside the python -c string. Applied in
+phase3_b07.sh.
+
+L15 (2026-06-27): When passing Git Bash paths ($(pwd) returns
+/c/Users/...) to Python on Windows, Python does not understand
+the /c/ prefix. It needs C:/Users/... or C:\Users\... format.
+Git Bash's automatic path conversion (MSYS path mangling) only
+applies to standalone path arguments, NOT to paths embedded
+inside string arguments like python -c "...sys.path.insert(0,
+'/c/...')...". Mitigation: use `cygpath -m "$PATH"` to convert
+to mixed-mode (forward slashes with drive letter: C:/Users/...)
+which Python on Windows accepts. Always check `command -v cygpath`
+first for portability (Linux/Mac don't have it, use pwd directly).
+Applied in phase3_b07.sh.
+
+L16 (2026-06-27): When grepping for absence of a pattern in source
+code, beware of false positives from docstrings and comments
+that mention the pattern for explanation. Use more specific
+patterns like `grep -E '^[[:space:]]*["\x27]*INSERT OR REPLACE'`
+to match only SQL statement usage, not docstring mentions.
+Discovered in phase3_b08.sh when the docstring explaining the
+fix triggered the "INSERT OR REPLACE still present" check.
+
+L17 (2026-06-27): On Windows, open SQLite file handles cannot
+be deleted (WinError 32). Even after `with sqlite3.connect(...)
+as conn:` exits, the connection is NOT closed (sqlite3's __exit__
+only commits/rolls back, doesn't close). The connection stays
+open until garbage collection. In test scripts that create temp
+DBs and try to delete them, use gc.collect() + try/except
+PermissionError to tolerate this. On Linux, unlink succeeds even
+on open files (inode persists). The proper fix for production
+code is to use a contextmanager that closes the connection in
+__exit__, but that is a refactor outside scope of B08. Tracked
+as debt B13 for Phase 4.
+
 Note on L04-L08: Five lessons (L04, L05, L06, L07, L08) were
 initially drafted during Phase 0 but later retracted as
 "thread noise" rather than transferable project lessons. They
@@ -182,7 +229,7 @@ are NOT documented here. If AGENTS.md or other files reference
 L04 or L08, those refer to observations about model behavior
 during this specific project (e.g. GLM-5.1 tending to give
 verbal reports instead of raw output), not formal lessons. For
-formal lessons, see L01, L02, L03, L09, L10, L11, L12, L13.
+formal lessons, see L01, L02, L03, L09-L17.
 
 ## 8. Detected bugs (backlog)
 
@@ -194,19 +241,33 @@ B03 | Wrap try/except in /cerrar                    | 1     | CLOSED
 B04 | Wrap try/except in faq_answer callback        | 1     | CLOSED
 B05 | Escape Markdown in /ticket and /admin         | 1     | CLOSED
 B06 | Add logging.basicConfig + error handler       | 1     | CLOSED
-B07 | Absolute DB_PATH relative to __file__         | 3     | OPEN
-B08 | Replace INSERT OR REPLACE with ON CONFLICT    | 3     | OPEN
-B09 | FAQ cache with mtime check                    | 3     | OPEN
-B10 | ADMIN_IDS parsing returns [] if not set       | 3     | OPEN
-B11 | Remove APScheduler from requirements or use   | 3     | OPEN
-B12 | Implement scheduler.py with auto-close        | 3     | OPEN
+B07 | Absolute DB_PATH relative to __file__         | 3     | CLOSED
+B08 | Replace INSERT OR REPLACE with ON CONFLICT    | 3     | CLOSED
+B09 | FAQ cache with mtime check                    | 3     | CLOSED
+B10 | ADMIN_IDS parsing returns [] if not set       | 3     | CLOSED
+B11 | Remove APScheduler from requirements or use   | 3     | CLOSED (resolved by B12)
+B12 | Implement scheduler.py with auto-close        | 3     | CLOSED
+B13 | Refactor get_conn() to close connections      | 4     | OPEN (debt from B08, see L17)
+
+B13 detail: database.py uses `with get_conn() as conn:` which does
+NOT close the sqlite3 connection on exit (sqlite3's __exit__ only
+commits/rolls back). Connections are released only by garbage
+collection. In production this works because the process is short-
+lived, but it is incorrect and prevents clean teardown. Fix: convert
+get_conn() to a proper contextmanager using contextlib.contextmanager
+that yields the connection and closes it in finally. Update all
+callers (they already use `with get_conn() as conn:` so no caller
+changes needed). This refactor was deferred from B08 to avoid
+scope creep; will be addressed in Phase 4 alongside tests.
 
 ## 9. Design decisions
 
-- scheduler.py: implement with ONE single job (auto-close tickets
+- scheduler.py: implemented with ONE single job (auto-close tickets
   after N days). Environment variable TICKET_AUTO_CLOSE_DAYS=7
   (configurable). Job runs every 24h (efficiency over precision).
-  Justifies the APScheduler dependency.
+  Justifies the APScheduler dependency (resolves B11). Tickets
+  closed by the job get status 'cerrado-auto' (distinct from
+  manual 'cerrado') for operator traceability.
 - Layer 3 dual: 3a (real Telegram) postponed until Phase 5 if token
   available. 3b (pytest-asyncio mocks) in Phase 4. Document both in
   final README.
@@ -215,8 +276,10 @@ B12 | Implement scheduler.py with auto-close        | 3     | OPEN
   Layers 1-2 validate syntax and imports.
 - README honesto postponed to Phase 5 (per user request, so README
   reflects final state, not intermediate).
-- Scripts .sh (phase1_b*.sh, phase2_*.sh) remain as local tooling,
-  not tracked in git (per user request).
+- Scripts .sh (phase1_b*.sh, phase2_*.sh, phase3_*.sh) remain as
+  local tooling, not tracked in git (per user request).
+- B11 skipped: APScheduler usage justified by B12 implementation,
+  no separate commit needed.
 
 ## 10. Change log
 
@@ -247,42 +310,53 @@ B12 | Implement scheduler.py with auto-close        | 3     | OPEN
   Best architectural depth of the 3 models. Used markdown tables.
   Confirms L02: Phase 0 timeout was transient.
 - 2026-06-27 Phase 2 Step 4 (senior direct): rewrote SESSION_STATE.md
-  with all accumulated knowledge. This file.
+  with all accumulated knowledge.
+- 2026-06-27 Phase 2 Step 5: tag v0.2-stable created.
+- 2026-06-27 Phase 3: 6 bugs resolved in 6 commits via bash scripts
+  (phase3_b07.sh through phase3_b12.sh). Bugs B07 (DB_PATH absolute),
+  B08 (ON CONFLICT), B09 (FAQ cache), B10 (ADMIN_IDS parsing),
+  B12 (scheduler.py). B11 skipped (resolved by B12). Technical debt
+  B13 (database connection pattern) detected in B08, deferred to
+  Phase 4. Tag v0.3-stable pending finalize script.
+  Lessons learned in Phase 3: L14 (pwd in cd && python -c), L15
+  (cygpath for Git Bash paths to Python), L16 (grep false positives
+  from docstrings), L17 (Windows SQLite file handle + WinError 32).
 
-## 11. Files tracked at v0.1-stable
+## 11. Files tracked at v0.2-stable (Phase 2 close)
 
 - .gitignore (Phase 0)
-- SESSION_STATE.md (Phase 0, will be updated in this commit)
+- SESSION_STATE.md (Phase 0, updated in Phase 2 Step 4)
 - bot.py (B02, B06)
 - config.py (B01)
 - handlers/admin.py (B03, B05)
 - handlers/faq.py (B04)
 - handlers/start.py (B02)
 - handlers/tickets.py (B05)
-
-After Phase 2 Step 4 commit, also tracked:
 - CLAUDE.md (Phase 2 Step 1 + fix)
 - AGENTS.md (Phase 2 Step 2)
 - ALTERNATIVES.md (Phase 2 Step 3)
-- SESSION_STATE.md (updated, this commit)
 
-Files NOT tracked yet (will be added in Phase 3 when modified):
-- database.py, faqs.json, handlers/__init__.py, .env.example,
-  README.md, requirements.txt
+Files added in Phase 3 (will be tracked at v0.3-stable):
+- database.py (B08)
+- scheduler.py (B12)
+- requirements.txt (B12)
+- bot.py (updated B12, was already tracked)
+- config.py (updated B07, B10, B12, was already tracked)
+- handlers/faq.py (updated B09, was already tracked)
+
+Files NOT tracked yet (will be added when modified or in Phase 5):
+- faqs.json, handlers/__init__.py, .env.example, README.md
 
 ## 12. Next step
 
-Phase 2 Step 5: tag v0.2-stable to close Phase 2.
+Phase 3 Step 7: tag v0.3-stable to close Phase 3.
 
-After Phase 2 closure, Phase 3 begins:
-- Bug B07: absolute DB_PATH relative to __file__ (mechanical, haiku
-  or sonnet, or bash script like Phase 1)
-- Bug B08: replace INSERT OR REPLACE with ON CONFLICT (requires SQL
-  reasoning, opus candidate)
-- Bug B09: FAQ cache with mtime check (mechanical, bash script)
-- Bug B10: ADMIN_IDS parsing returns [] if not set (mechanical)
-- Bug B11: remove APScheduler from requirements or use it (decision)
-- Bug B12: implement scheduler.py with auto-close (architectural,
-  opus candidate)
+After Phase 3 closure, Phase 4 begins:
+- Bug B13: refactor get_conn() to proper contextmanager (deferred
+  from B08, see section 8 for details)
+- Tests with pytest-asyncio + Update mocks
+- Coverage >= 60% in database.py and handlers/
+- Layer 3b validation (pytest mocks) implemented here
+- Tag v0.4-stable at the end
 
-Routing for Phase 3 bugs will be decided per-bug based on task type.
+Phase 5: post-mortem, final README with badges, tag v1.0-stable.
