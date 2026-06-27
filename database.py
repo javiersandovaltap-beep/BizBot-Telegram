@@ -1,12 +1,29 @@
 import sqlite3
 import os
+from contextlib import contextmanager
 from datetime import datetime
 from config import DB_PATH
 
 
+@contextmanager
 def get_conn():
+    """Yield a SQLite connection that is ALWAYS closed on exit.
+
+    Replicates sqlite3.Connection.__exit__ behavior (commit on success,
+    rollback on exception) AND adds explicit conn.close() in finally.
+    This is the proper fix for L17 (sqlite3's __exit__ does NOT close
+    the connection, leading to file handle leaks on Windows).
+    """
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    return sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
