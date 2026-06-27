@@ -1,4 +1,6 @@
-from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler
+import logging
+from telegram import Update
+from telegram.ext import ApplicationBuilder, CommandHandler, CallbackQueryHandler, ContextTypes
 from config import BOT_TOKEN, BUSINESS_NAME
 from database import init_db
 from handlers.start import start, help_cmd, contacto
@@ -6,10 +8,37 @@ from handlers.faq import faq_menu, faq_answer
 from handlers.tickets import open_ticket, check_status
 from handlers.admin import admin_panel, cerrar_ticket
 
+# Configure logging: level INFO, format includes timestamp, level, message
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger(__name__)
+
+
+async def error_handler(update: object, ctx: ContextTypes.DEFAULT_TYPE) -> None:
+    """Log unhandled exceptions raised in handlers."""
+    logger.error(
+        "Unhandled exception while processing update %s",
+        update,
+        exc_info=ctx.error,
+    )
+    # If we have an Update with effective_chat, try to notify the user
+    if isinstance(update, Update) and update.effective_chat:
+        try:
+            await update.effective_chat.send_message(
+                "⚠️ Ocurrió un error procesando tu solicitud. "
+                "El equipo ha sido notificado. Intenta nuevamente."
+            )
+        except Exception:
+            # If we cannot notify the user, just log it (do not mask the original error)
+            logger.exception("Failed to notify user about the error")
+
 
 def main():
     init_db()
-    print(f"🤖 {BUSINESS_NAME} Bot iniciado...")
+    logger.info("%s Bot starting...", BUSINESS_NAME)
 
     app = ApplicationBuilder().token(BOT_TOKEN).build()
 
@@ -23,7 +52,10 @@ def main():
     app.add_handler(CommandHandler("cerrar",   cerrar_ticket))
     app.add_handler(CallbackQueryHandler(faq_answer, pattern="^faq_"))
 
-    print("✅ Handlers registrados. Escuchando mensajes...")
+    # Register global error handler
+    app.add_error_handler(error_handler)
+
+    logger.info("Handlers registered. Listening for messages...")
     app.run_polling()
 
 
