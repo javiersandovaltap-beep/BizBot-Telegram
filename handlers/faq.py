@@ -1,16 +1,39 @@
 import json
+import os
 import re
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
+from config import BASE_DIR
 
 
 # Pattern: faq_<digits> or faq_back
 FAQ_CALLBACK_PATTERN = re.compile(r"^faq_(\d+|back)$")
 
 
+# Module-level cache for FAQs. Invalidated when faqs.json mtime changes.
+_FAQS_CACHE = None
+_FAQS_MTIME = None
+
+
 def load_faqs():
-    with open("faqs.json", "r", encoding="utf-8") as f:
-        return json.load(f)
+    """Load FAQs from faqs.json, with mtime-based cache.
+
+    The cache avoids re-reading the file on every call. The mtime check
+    ensures that if the file is modified at runtime (e.g. by an admin
+    editing it), the cache is invalidated and the new content is loaded
+    on the next call.
+
+    The path to faqs.json is absolute (BASE_DIR from config), so the
+    bot works regardless of the CWD from which it is invoked.
+    """
+    global _FAQS_CACHE, _FAQS_MTIME
+    faqs_path = os.path.join(BASE_DIR, "faqs.json")
+    current_mtime = os.path.getmtime(faqs_path)
+    if _FAQS_CACHE is None or _FAQS_MTIME != current_mtime:
+        with open(faqs_path, "r", encoding="utf-8") as f:
+            _FAQS_CACHE = json.load(f)
+        _FAQS_MTIME = current_mtime
+    return _FAQS_CACHE
 
 
 async def faq_menu(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
