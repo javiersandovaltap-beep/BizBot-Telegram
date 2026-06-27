@@ -84,3 +84,25 @@ def close_ticket(ticket_id: int):
             "UPDATE tickets SET status = 'cerrado', updated_at = datetime('now') WHERE id = ?",
             (ticket_id,)
         )
+
+
+def auto_close_old_tickets(days: int) -> int:
+    """Auto-close tickets that have been 'abierto' for more than `days` days.
+
+    Sets status to 'cerrado-auto' (distinct from manual 'cerrado') so
+    that operators can distinguish auto-closed tickets from admin-closed
+    ones in the database.
+
+    Returns the number of tickets auto-closed.
+    """
+    if days <= 0:
+        return 0
+    with get_conn() as conn:
+        cur = conn.execute(
+            """UPDATE tickets
+               SET status = 'cerrado-auto', updated_at = datetime('now')
+               WHERE status = 'abierto'
+                 AND created_at < datetime('now', ?)""",
+            (f"-{days} days",)
+        )
+        return cur.rowcount

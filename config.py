@@ -25,3 +25,8 @@ BUSINESS_CONTACT = os.getenv("BUSINESS_CONTACT", "contacto@empresa.com")
 # invoked from.
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH  = os.path.join(BASE_DIR, "data", "bizbot.db")
+
+# Number of days before a ticket is auto-closed by the scheduler.
+# Default: 7 days. Set TICKET_AUTO_CLOSE_DAYS in .env to override.
+# Set to 0 to disable auto-close (the scheduler job will be a no-op).
+TICKET_AUTO_CLOSE_DAYS = int(os.getenv("TICKET_AUTO_CLOSE_DAYS", "7"))

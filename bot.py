@@ -7,6 +7,7 @@ from handlers.start import start, help_cmd, contacto
 from handlers.faq import faq_menu, faq_answer
 from handlers.tickets import open_ticket, check_status
 from handlers.admin import admin_panel, cerrar_ticket
+from scheduler import setup_scheduler
 
 # Configure logging: level INFO, format includes timestamp, level, message
 logging.basicConfig(
@@ -54,6 +55,9 @@ def main():
 
     # Register global error handler
     app.add_error_handler(error_handler)
+
+    # Setup scheduler (auto-close old tickets every 24h)
+    setup_scheduler(app)
 
     logger.info("Handlers registered. Listening for messages...")
     app.run_polling()
