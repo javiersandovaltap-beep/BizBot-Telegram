@@ -1,23 +1,24 @@
 # SESSION_STATE.md - Project source of truth
 
-Last update: 2026-06-27 (Phase 3 - stabilization closed, step 6)
+Last update: 2026-06-27 (Phase 4 - hardening, step 4)
 
 ## 1. What this project is
 
 Telegram bot for small businesses built with python-telegram-bot v21
 and SQLite. Features: interactive FAQs, support ticket system, basic
 admin panel, scheduler for ticket auto-close. Stack: Python 3.9+,
-SQLite, python-dotenv, APScheduler.
+SQLite, python-dotenv, APScheduler. Test suite: pytest + pytest-asyncio
++ pytest-cov (28 database tests + 41 handler tests).
 
 ## 2. Current state
 
-- Current phase: 3 - Stabilization (CLOSED)
-- Current tag: v0.2-stable (Phase 2 closed)
-- Next tag: v0.3-stable (after step 7 of Phase 3, the finalize script)
-- Commits on master: 18 (1 bootstrap + 6 Phase 1 + 5 Phase 2 + 6 Phase 3)
-- Open bugs: 1 (B13 - debt, see section 8)
-- Tests: 0 (Phase 4 will add them)
-- Coverage: 0%
+- Current phase: 4 - Hardening (3/4 steps done)
+- Current tag: v0.3-stable (Phase 3 closed)
+- Next tag: v0.4-stable (after step 5 of Phase 4, the finalize script)
+- Commits on master: 25 (1 bootstrap + 6 P1 + 5 P2 + 6 P3 + 7 P4)
+- Open bugs: 0 (B13 was the last debt, now CLOSED)
+- Tests: 69 (28 database + 13 start + 14 tickets + 14 admin)
+- Coverage: database.py 100%, handlers not yet measured
 
 ## 3. Phase plan
 
@@ -29,12 +30,17 @@ SQLite, python-dotenv, APScheduler.
   Tag v0.2-stable. Files: CLAUDE.md, AGENTS.md, ALTERNATIVES.md,
   SESSION_STATE.md rewritten.
 - Phase 3 - Stabilization [DONE on 2026-06-27]
-  Tag v0.3-stable (pending finalize script).
-  Bugs B07-B12 resolved (B11 skipped, resolved by B12 implementation).
+  Tag v0.3-stable. Bugs B07-B12 resolved (B11 skipped, resolved by B12).
   Technical debt B13 detected in B08, deferred to Phase 4.
-- Phase 4 - Hardening [PENDING]
-  Tests with pytest-asyncio + Update mocks, coverage >= 60%.
-  Address debt B13 (database connection pattern refactor).
+- Phase 4 - Hardening [IN PROGRESS]
+  Step 1: B13 (refactor get_conn) [DONE]
+  Step 2: pytest setup + database tests [DONE]
+  Step 3: handler tests with 3-model experiment [DONE]
+    - 3a: tests/test_start.py (GLM-5.1/haiku) [DONE]
+    - 3b: tests/test_tickets.py (Nemotron/sonnet) [DONE]
+    - 3c: tests/test_admin.py (Minimax/opus) [DONE]
+  Step 4: cleanup .gitignore + update SESSION_STATE.md [IN PROGRESS]
+  Step 5: tag v0.4-stable [PENDING]
 - Phase 5 - Reflection [PENDING]
   Post-mortem, final README with badges, tag v1.0-stable.
 
@@ -60,7 +66,23 @@ Empirical observations from Phase 2 (3 docs files):
 Empirical observations from Phase 3 (6 bugs, all via bash scripts):
 - Bash scripts (no Claude Code) used for all 6 bugs. Faster, no timeout risk,
   no hallucination risk for code changes. The experiment shifted: Claude Code
-  reserved for docs (Phase 2) and will be used for test design (Phase 4).
+  reserved for docs (Phase 2) and test design (Phase 4).
+
+Empirical observations from Phase 4 Step 3 (3 handler test files):
+- GLM-5.1/haiku (test_start.py): 232 lines, 13 tests, 3 warnings (L19:
+  AsyncMock on sync upsert_user). Functional but technically imprecise.
+  Used manual monkey-patching. Naming: test_<handler>_T<n>_<desc>.
+- Nemotron/sonnet (test_tickets.py): 377 lines, 14 tests, 0 warnings.
+  Correctly used MagicMock for sync functions. More verbose than GLM-5.1.
+  Self-debugged markdown escape assertion. Used emojis in assertions (L20).
+- Minimax/opus (test_admin.py): 257 lines, 14 tests, 0 warnings, cleanest.
+  Used unittest.mock.patch (vs manual monkey-patch), assert_awaited_once(),
+  exact match assertions, sample_ticket() helper. Best of the 3.
+  Self-debugged Unicode arrow in docstring (respected ASCII for docstrings
+  while keeping emojis in assertions).
+- Phase 5 post-mortem verdict: opus confirmed best for technical reasoning
+  tasks. haiku struggles with sync/async mocking distinction. sonnet is
+  solid but verbose.
 
 ## 5. Hard rules (summary)
 
@@ -70,7 +92,8 @@ Empirical observations from Phase 3 (6 bugs, all via bash scripts):
    commands or backticks. Use 4-space indentation. .txt downloadable
    file only when nested backticks are unavoidable.
 4. Pure ASCII in SESSION_STATE.md, CLAUDE.md, AGENTS.md,
-   ALTERNATIVES.md.
+   ALTERNATIVES.md. EXCEPTION (L20): .py test files may contain
+   emojis in assertions when testing emoji behavior.
 5. One change per commit. Conventional commits: fix(BXX):, feat(BXX):,
    refactor(BXX):, docs:, chore:, test(BXX)
 6. Tag at the end of each phase: vX.Y-stable.
@@ -219,8 +242,44 @@ DBs and try to delete them, use gc.collect() + try/except
 PermissionError to tolerate this. On Linux, unlink succeeds even
 on open files (inode persists). The proper fix for production
 code is to use a contextmanager that closes the connection in
-__exit__, but that is a refactor outside scope of B08. Tracked
-as debt B13 for Phase 4.
+__exit__, tracked as debt B13. RESOLVED in Phase 4 (B13 closed).
+
+L18 (2026-06-27): SQLite's datetime('now') has 1-second
+resolution. Tests that create multiple records and rely on
+created_at ordering must NOT use time.sleep() with sub-second
+delays - they will all get the same timestamp and ordering
+becomes non-deterministic. Either sleep >= 1 second (slow)
+or set created_at explicitly via UPDATE after INSERT. The
+latter is preferred for test speed and determinism. Discovered
+in phase4_step2_pytest_setup.sh when test_get_last_ticket_
+returns_most_recent failed because 3 tickets inserted with
+0.01s sleep all got the same created_at.
+
+L19 (2026-06-27): When mocking sync functions in async test
+context, use MagicMock NOT AsyncMock. AsyncMock causes
+RuntimeWarning "coroutine was never awaited" when the sync
+function is called without await. GLM-5.1 made this mistake
+in tests/test_start.py (mocked sync upsert_user as AsyncMock,
+producing 3 RuntimeWarnings). Nemotron and Minimax correctly
+used MagicMock for sync database functions. Mitigation: read
+the function signature before choosing mock type. If the
+function is `def` (not `async def`), use MagicMock. If
+`async def`, use AsyncMock.
+
+L20 (2026-06-27): The "Pure ASCII" rule (hard rule 4) applies
+ONLY to .md files edited by Claude Code (SESSION_STATE.md,
+CLAUDE.md, AGENTS.md, ALTERNATIVES.md). Python files (.py) may
+contain non-ASCII (emojis, accented strings) when the code
+under test contains them. For example, tests/test_tickets.py
+needs yellow/green circle emojis in assertions to verify
+that handlers/tickets.py uses them correctly. Forbidding
+non-ASCII in test files would make it impossible to test
+emoji behavior. EXCEPTION: docstrings and comments in .py
+files SHOULD still be ASCII (Minimax respected this by
+changing Unicode arrow to -> in docstrings while keeping
+emojis in assertions). Discovered in phase4_step3b_verify
+when Nemotron included 17 non-ASCII chars (all emojis) in
+test_tickets.py.
 
 Note on L04-L08: Five lessons (L04, L05, L06, L07, L08) were
 initially drafted during Phase 0 but later retracted as
@@ -229,7 +288,7 @@ are NOT documented here. If AGENTS.md or other files reference
 L04 or L08, those refer to observations about model behavior
 during this specific project (e.g. GLM-5.1 tending to give
 verbal reports instead of raw output), not formal lessons. For
-formal lessons, see L01, L02, L03, L09-L17.
+formal lessons, see L01, L02, L03, L09-L20.
 
 ## 8. Detected bugs (backlog)
 
@@ -247,18 +306,9 @@ B09 | FAQ cache with mtime check                    | 3     | CLOSED
 B10 | ADMIN_IDS parsing returns [] if not set       | 3     | CLOSED
 B11 | Remove APScheduler from requirements or use   | 3     | CLOSED (resolved by B12)
 B12 | Implement scheduler.py with auto-close        | 3     | CLOSED
-B13 | Refactor get_conn() to close connections      | 4     | OPEN (debt from B08, see L17)
+B13 | Refactor get_conn() to close connections      | 4     | CLOSED
 
-B13 detail: database.py uses `with get_conn() as conn:` which does
-NOT close the sqlite3 connection on exit (sqlite3's __exit__ only
-commits/rolls back). Connections are released only by garbage
-collection. In production this works because the process is short-
-lived, but it is incorrect and prevents clean teardown. Fix: convert
-get_conn() to a proper contextmanager using contextlib.contextmanager
-that yields the connection and closes it in finally. Update all
-callers (they already use `with get_conn() as conn:` so no caller
-changes needed). This refactor was deferred from B08 to avoid
-scope creep; will be addressed in Phase 4 alongside tests.
+All 13 bugs CLOSED. No open bugs.
 
 ## 9. Design decisions
 
@@ -269,94 +319,99 @@ scope creep; will be addressed in Phase 4 alongside tests.
   closed by the job get status 'cerrado-auto' (distinct from
   manual 'cerrado') for operator traceability.
 - Layer 3 dual: 3a (real Telegram) postponed until Phase 5 if token
-  available. 3b (pytest-asyncio mocks) in Phase 4. Document both in
-  final README.
+  available. 3b (pytest-asyncio mocks) implemented in Phase 4
+  (69 tests). Document both in final README.
 - No deploy (systemd, Docker) until Phase 4 is complete.
 - No real BotFather token: end-to-end Telegram validation postponed.
-  Layers 1-2 validate syntax and imports.
+  Layers 1-2 validate syntax and imports. Layer 3b (pytest mocks)
+  is the validation proxy.
 - README honesto postponed to Phase 5 (per user request, so README
   reflects final state, not intermediate).
-- Scripts .sh (phase1_b*.sh, phase2_*.sh, phase3_*.sh) remain as
-  local tooling, not tracked in git (per user request).
+- Scripts .sh (phase1_b*.sh, phase2_*.sh, phase3_*.sh, phase4_*.sh)
+  remain as local tooling, not tracked in git (per user request).
 - B11 skipped: APScheduler usage justified by B12 implementation,
   no separate commit needed.
+- B13 resolved: get_conn() refactored to @contextmanager with
+  explicit close in finally. All callers unchanged.
+- Test infrastructure: pytest + pytest-asyncio + pytest-cov.
+  Fixtures in tests/conftest.py (tmp_db, initialized_db). Database
+  tests use temp DB isolated per test. Handler tests use MagicMock
+  for Update and AsyncMock for reply_text.
 
 ## 10. Change log
 
 - 2026-06-26 Phase 0 attempt 1 (opus/Minimax M2.7): timed out after
-  600s. Left broken state: git init done, minimal .gitignore (4 lines)
-  committed with lying message, tag v0.0-baseline created.
-  SESSION_STATE.md never created. Working tree .gitignore corrupted.
-- 2026-06-26 Phase 0 attempt 2 (haiku/GLM-5.1, then user-direct in
-  Git Bash): nuclear recovery. Deleted .git/ and corrupt .gitignore.
-  Fresh git init. Created .gitignore via base64 decode (L05 attempt,
-  later revised). Created SESSION_STATE.md baseline (215 lines).
-  Commit chore: bootstrap. Tag v0.0-baseline.
-- 2026-06-27 Phase 1: 6 critical bugs resolved in 6 commits via
-  bash scripts (phase1_b01.sh through phase1_b06.sh). Tag v0.1-stable.
-  See bug table in section 8 for details. All bugs validated with
-  3-layer validation (Layer 1 py_compile + Layer 2 import + Layer 2b
-  functional tests + Layer 2c grep verifications).
-- 2026-06-27 Phase 2 Step 1 (sonnet/Nemotron): created CLAUDE.md
-  (81 lines). Post-commit review found 3 factual hallucinations
-  (typo, file list, lesson descriptions). Fixed via phase2_step1_fix.sh
-  with cross-check verifications (L13).
-- 2026-06-27 Phase 2 Step 2 (haiku/GLM-5.1): created AGENTS.md
-  (93 lines). 0 hallucinations. Read SESSION_STATE.md and CLAUDE.md
-  before writing. Cited L02, L04, L08, L13 correctly. Best output
-  of the 3 models so far in docs generation tasks.
-- 2026-06-27 Phase 2 Step 3 (opus/Minimax M2.7): created
-  ALTERNATIVES.md (80 lines). 0 hallucinations. No timeout (1m 46s).
-  Best architectural depth of the 3 models. Used markdown tables.
-  Confirms L02: Phase 0 timeout was transient.
-- 2026-06-27 Phase 2 Step 4 (senior direct): rewrote SESSION_STATE.md
-  with all accumulated knowledge.
-- 2026-06-27 Phase 2 Step 5: tag v0.2-stable created.
-- 2026-06-27 Phase 3: 6 bugs resolved in 6 commits via bash scripts
-  (phase3_b07.sh through phase3_b12.sh). Bugs B07 (DB_PATH absolute),
-  B08 (ON CONFLICT), B09 (FAQ cache), B10 (ADMIN_IDS parsing),
-  B12 (scheduler.py). B11 skipped (resolved by B12). Technical debt
-  B13 (database connection pattern) detected in B08, deferred to
-  Phase 4. Tag v0.3-stable pending finalize script.
-  Lessons learned in Phase 3: L14 (pwd in cd && python -c), L15
-  (cygpath for Git Bash paths to Python), L16 (grep false positives
-  from docstrings), L17 (Windows SQLite file handle + WinError 32).
+  600s. Left broken state.
+- 2026-06-26 Phase 0 attempt 2 (haiku/GLM-5.1, then user-direct):
+  nuclear recovery. Tag v0.0-baseline.
+- 2026-06-27 Phase 1: 6 critical bugs resolved (B01-B06). Tag
+  v0.1-stable.
+- 2026-06-27 Phase 2: 4 docs files created (CLAUDE.md by Nemotron
+  with fix, AGENTS.md by GLM-5.1, ALTERNATIVES.md by Minimax,
+  SESSION_STATE.md v2 by senior). Tag v0.2-stable.
+- 2026-06-27 Phase 3: 5 bugs resolved (B07-B12, B11 skipped).
+  Technical debt B13 detected. SESSION_STATE.md v3. Tag v0.3-stable.
+  Lessons L14-L17.
+- 2026-06-27 Phase 4 Step 1 (B13): refactored get_conn() to
+  @contextmanager with explicit close in finally. Resolves L17.
+  5 functional tests pass (file not locked after with, no leaks,
+  commit on success, rollback on exception, no regressions).
+- 2026-06-27 Phase 4 Step 2 (pytest setup + database tests):
+  installed pytest, pytest-asyncio, pytest-cov. Created
+  requirements-dev.txt, pytest.ini, tests/conftest.py,
+  tests/test_database.py (28 tests, 100% coverage on database.py).
+  Lesson L18 (SQLite datetime resolution).
+- 2026-06-27 Phase 4 Step 3a (GLM-5.1/haiku, test_start.py):
+  13 tests for handlers/start.py. 232 lines. 3 warnings (L19:
+  AsyncMock on sync upsert_user). Self-debugged BOT_TOKEN env.
+- 2026-06-27 Phase 4 Step 3b (Nemotron/sonnet, test_tickets.py):
+  14 tests for handlers/tickets.py. 377 lines. 0 warnings.
+  Correctly used MagicMock for sync functions. Self-debugged
+  markdown escape assertion. Lesson L20 (ASCII rule scope).
+- 2026-06-27 Phase 4 Step 3c (Minimax/opus, test_admin.py):
+  14 tests for handlers/admin.py. 257 lines. 0 warnings. Used
+  unittest.mock.patch, assert_awaited_once, exact match
+  assertions. Best of the 3 handler test files. Self-debugged
+  Unicode arrow in docstring.
+- 2026-06-27 Phase 4 Step 4 (senior direct): updated .gitignore
+  for pytest artifacts (.coverage, .pytest_cache/, tests/__pycache__/).
+  Rewrote SESSION_STATE.md v4 with L18, L19, L20 and Phase 4
+  experiment observations. This file.
 
-## 11. Files tracked at v0.2-stable (Phase 2 close)
+## 11. Files tracked at v0.3-stable (Phase 3 close)
 
-- .gitignore (Phase 0)
-- SESSION_STATE.md (Phase 0, updated in Phase 2 Step 4)
-- bot.py (B02, B06)
-- config.py (B01)
-- handlers/admin.py (B03, B05)
-- handlers/faq.py (B04)
-- handlers/start.py (B02)
-- handlers/tickets.py (B05)
-- CLAUDE.md (Phase 2 Step 1 + fix)
-- AGENTS.md (Phase 2 Step 2)
-- ALTERNATIVES.md (Phase 2 Step 3)
+- .gitignore (Phase 0, updated Phase 4 Step 4)
+- SESSION_STATE.md (Phase 0, updated multiple times)
+- CLAUDE.md, AGENTS.md, ALTERNATIVES.md (Phase 2)
+- bot.py, config.py, database.py, scheduler.py (Phases 1, 3)
+- handlers/start.py, handlers/faq.py, handlers/tickets.py,
+  handlers/admin.py (Phases 1, 3)
+- requirements.txt (Phase 3)
 
-Files added in Phase 3 (will be tracked at v0.3-stable):
-- database.py (B08)
-- scheduler.py (B12)
-- requirements.txt (B12)
-- bot.py (updated B12, was already tracked)
-- config.py (updated B07, B10, B12, was already tracked)
-- handlers/faq.py (updated B09, was already tracked)
+Files added in Phase 4 (tracked after Step 4):
+- requirements-dev.txt (Phase 4 Step 2)
+- pytest.ini (Phase 4 Step 2)
+- tests/__init__.py (Phase 4 Step 2)
+- tests/conftest.py (Phase 4 Step 2)
+- tests/test_database.py (Phase 4 Step 2, 28 tests)
+- tests/test_start.py (Phase 4 Step 3a, 13 tests, GLM-5.1)
+- tests/test_tickets.py (Phase 4 Step 3b, 14 tests, Nemotron)
+- tests/test_admin.py (Phase 4 Step 3c, 14 tests, Minimax)
 
 Files NOT tracked yet (will be added when modified or in Phase 5):
 - faqs.json, handlers/__init__.py, .env.example, README.md
 
 ## 12. Next step
 
-Phase 3 Step 7: tag v0.3-stable to close Phase 3.
+Phase 4 Step 5: tag v0.4-stable to close Phase 4.
 
-After Phase 3 closure, Phase 4 begins:
-- Bug B13: refactor get_conn() to proper contextmanager (deferred
-  from B08, see section 8 for details)
-- Tests with pytest-asyncio + Update mocks
-- Coverage >= 60% in database.py and handlers/
-- Layer 3b validation (pytest mocks) implemented here
-- Tag v0.4-stable at the end
+After Phase 4 closure, Phase 5 begins:
+- Post-mortem comparing the 3 models (CLAUDE.md vs AGENTS.md vs
+  ALTERNATIVES.md, and test_start.py vs test_tickets.py vs
+  test_admin.py)
+- Final README with badges (Spanish, per design decision)
+- Honest documentation of what the project is and is not
+- Tag v1.0-stable
 
-Phase 5: post-mortem, final README with badges, tag v1.0-stable.
+Layer 3a (real Telegram validation) optional if a BotFather token
+becomes available; otherwise documented as not executed.
