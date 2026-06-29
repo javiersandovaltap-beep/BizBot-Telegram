@@ -1,0 +1,22 @@
+[
+  {
+    "id": 1,
+    "pregunta": "¿Cuáles son sus horarios de atención?",
+    "respuesta": "Atendemos de lunes a viernes de 9:00 a 18:00 horas."
+  },
+  {
+    "id": 2,
+    "pregunta": "¿Cómo puedo hacer un pedido?",
+    "respuesta": "Puedes hacer tu pedido escribiéndonos aquí o visitando nuestro sitio web."
+  },
+  {
+    "id": 3,
+    "pregunta": "¿Cuánto demora el envío?",
+    "respuesta": "Los envíos dentro de Santiago demoran 24-48 horas hábiles."
+  },
+  {
+    "id": 4,
+    "pregunta": "¿Tienen garantía sus productos?",
+    "respuesta": "Sí, todos nuestros productos tienen 6 meses de garantía."
+  }
+]
