@@ -1,7 +1,7 @@
 # POSTMORTEM.md - 3-Model Experiment Analysis
 
 Date: 2026-06-27
-Project: proyecto3_telegram_bot
+Project: BizBot-Telegram
 Phases covered: 2 (docs) and 4 (tests)
 
 ## 1. Purpose

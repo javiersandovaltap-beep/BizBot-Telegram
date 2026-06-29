@@ -1,7 +1,7 @@
 # ALTERNATIVES.md - Design Trade-offs Documentation
 
 ## INTRODUCTION
-This file documents honest design decisions and trade-offs for the proyecto3_telegram_bot.
+This file documents honest design decisions and trade-offs for the BizBot-Telegram.
 It represents "thinking out loud" about architectural choices made during development.
 Honesty about trade-offs is more valuable than marketing language.
 

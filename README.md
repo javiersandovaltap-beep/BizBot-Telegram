@@ -1,4 +1,4 @@
-# proyecto3_telegram_bot - Bot de Telegram para Negocios
+# BizBot-Telegram - Bot de Telegram para Negocios
 
 Bot de Telegram para automatización básica de pequeños negocios con python-telegram-bot v21 y SQLite. Incluye FAQs interactivos, sistema de tickets, panel de admin y cierre automático de tickets.
 
@@ -6,7 +6,7 @@ Bot de Telegram para automatización básica de pequeños negocios con python-te
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 ![Tests](https://img.shields.io/badge/tests-passing-brightgreen.svg)
 ![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)
-![Last commit](https://img.shields.io/github/last-commit/javiersandovaltap-beep/proyecto3_telegram_bot.svg)
+![Last commit](https://img.shields.io/github/last-commit/javiersandovaltap-beep/BizBot-Telegram.svg)
 
 ## DESCRIPCIÓN
 
@@ -68,8 +68,8 @@ Prerrequisitos:
 Pasos:
 
     # Clonar el repositorio
-    git clone https://github.com/tu-usuario/proyecto3_telegram_bot.git
-    cd proyecto3_telegram_bot
+    git clone https://github.com/tu-usuario/BizBot-Telegram.git
+    cd BizBot-Telegram
 
     # Crear entorno virtual
     python -m venv .venv
@@ -146,7 +146,7 @@ Estado actual de las pruebas:
 
 ## ESTRUCTURA DEL PROYECTO
 
-    proyecto3_telegram_bot/
+    BizBot-Telegram/
     ├── .gitignore              # Exclusiones de secrets y artifacts
     ├── SESSION_STATE.md        # Fuente de verdad del proyecto (leer primero)
     ├── CLAUDE.md               # Referencia operativa (cómo trabajar en el proyecto)

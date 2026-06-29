@@ -1,7 +1,7 @@
 # AGENTS.md - Model Routing Policy
 
 ## INTRODUCTION
-This file defines the 3-model routing policy for Claude Code in the proyecto3_telegram_bot project. Claude Code uses 3 slots (opus/sonnet/haiku) that route to different real models via proxy. This document answers which model goes in which slot, what each model is good at, when to use each model, when to fall back, and anti-patterns to avoid. This is an experiment (Phase 5 will compare the 3 models empirically). Reference SESSION_STATE.md for live updates and lessons learned.
+This file defines the 3-model routing policy for Claude Code in the BizBot-Telegram project. Claude Code uses 3 slots (opus/sonnet/haiku) that route to different real models via proxy. This document answers which model goes in which slot, what each model is good at, when to use each model, when to fall back, and anti-patterns to avoid. This is an experiment (Phase 5 will compare the 3 models empirically). Reference SESSION_STATE.md for live updates and lessons learned.
 
 ## THE 3 MODELS
 
